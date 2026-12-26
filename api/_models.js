@@ -105,6 +105,18 @@ export const VIDEO_MODELS = [
     res: { "720p": { perSec: 15, fal: 0.17 }, "1080p": { perSec: 25, fal: 0.29 } }, defRes: "720p",
     modes: [ { id: "frames", frames: 2, endFrame: true } ],
     ep: { t2v: "blackforestlabs/flux-3-max/text-to-video", i2v: "blackforestlabs/flux-3-max/image-to-video" } },
+  // ── Kling 4.5 Preview (fal) — 480p = Draft Mode (returns draft_id, 14 days) · 1080p final · draft → 1080p via draft-to-video
+  // fal: 480p $0.066/s · 1080p $0.246/s · draft→1080p $0.246/s. 7 / 25 credits per s → ≥50% margin even at $0.02/credit
+  { id: "kling45", family: "Kling", name: "Kling 4.5 Preview", badge: "Nuevo", kind: "kling45", category: "create",
+    durRange: [3, 45], aspects: ["auto", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+    hero: { title: "Kling 4.5 Preview", es: "Hasta 45 s en 1080p, con borradores de bajo costo", en: "Up to 45 s in 1080p, with low-cost drafts" },
+    res: { "480p": { perSec: 7, fal: 0.066, label: "480p · Borrador", draftRes: true }, "1080p": { perSec: 25, fal: 0.246 } }, defRes: "480p",
+    complete: { perSec: 25, fal: 0.246, ep: "kling/v4.5-preview/draft-to-video", draftOnly: true, days: 14 },
+    modes: [
+      { id: "refs",   images: 9, videos: 0, audios: 0, refsOptional: true, hint: { es: "Opcional · hasta 9 imágenes · @Image1 @Image2", en: "Optional · up to 9 images · @Image1 @Image2" } },
+      { id: "frames", frames: 2, endFrame: true },
+    ],
+    ep: { t2v: "kling/v4.5-preview/text-to-video", i2v: "kling/v4.5-preview/image-to-video", ref: "kling/v4.5-preview/reference-to-video" } },
   // ── Sand AI MAGI-2 (fal) — 1080p only · fal $0.10 per requested second; reference images/videos/audio are free
   // 10 credits/s → ≥50% margin even at $0.02/credit (≈60% on monthly plans)
   { id: "magi2", family: "Sand AI", name: "MAGI-2", badge: "Nuevo", kind: "magi", category: "create",

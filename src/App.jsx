@@ -1644,6 +1644,7 @@ export default function App() {
           const elapsed = Math.round((Date.now() - pollStart) / 1000);
 
           if (statusData.status === "COMPLETED" && statusData.url) {
+            if (statusData.draft_id) setTimeout(reloadGens, 1500);
             setGenStatus({ phase: "done", position: null, elapsed });
             playDoneSound();
             // Browser notification if tab not focused
@@ -3189,7 +3190,7 @@ export default function App() {
             ))}
           </div>
         )}
-        {m.draft && <p style={{ fontSize: 10, color: "#6a6a82", margin: "4px 2px 8px" }}>{lang === "es" ? `Borrador barato en 480p. Si te gusta, ábrelo en tu galería y genera la versión 1080p (⚡${m.complete.perSec}/s · válido 7 días).` : `Cheap 480p draft. If you like it, open it in your gallery and render 1080p (⚡${m.complete.perSec}/s · valid 7 days).`}</p>}
+        {(m.draft || m.res[curVidRes]?.draftRes) && <p style={{ fontSize: 10, color: "#6a6a82", margin: "4px 2px 8px" }}>{lang === "es" ? `Borrador barato en 480p. Si te gusta, toca "Generar en 1080p" junto al video (⚡${m.complete.perSec}/s · válido ${m.complete.days || 7} días).` : `Cheap 480p draft. If you like it, tap "Render in 1080p" next to the video (⚡${m.complete.perSec}/s · valid ${m.complete.days || 7} days).`}</p>}
       </div>
     );
   };
@@ -4487,7 +4488,7 @@ export default function App() {
             <div style={{ padding: "12px 14px 16px", borderTop: "1px solid rgba(255,255,255,.05)", background: "#0d0d14", flexShrink: 0 }}>
               <button onClick={!hasPlan ? () => setPage(P.PLANS) : needTopUp ? () => (PACK_ELIGIBLE_PLANS.includes(profile?.plan) ? setShowTopUpMenu(true) : setPage(P.PLANS)) : handleGen} disabled={!needTopUp && hasPlan && (genBtnLocked || atLimit || (tab === T.VID && curVidBlocked) || (tab === T.VID_EDIT && curJutsuBlocked) || (!prompt.trim() && tab !== T.VID_EDIT && !NO_PROMPT_STYLES.includes(style)) || (style === "restore" || style === "colorize" ? refImages.length === 0 : false) || (tab === T.IMG && (profile?.credits ?? 0) < curImgCost) || (tab === T.VID && (profile?.credits ?? 0) < curVidCost))}
                 style={{ width: "100%", padding: "14px", fontSize: 14, fontWeight: 700, letterSpacing: -.2, color: "#0a0a0f", background: !hasPlan ? "linear-gradient(135deg,#e8c23a,#d4a017)" : atLimit || (!prompt.trim() && tab !== T.VID_EDIT && !NO_PROMPT_STYLES.includes(style)) ? "rgba(255,255,255,.06)" : tab === T.IMG ? (maxRealism ? "linear-gradient(135deg,#ffb800,#ff8800)" : "linear-gradient(135deg,#e8d44d,#c8a800)") : "linear-gradient(135deg,#b44aff,#8a2be2)", border: "none", borderRadius: 10, cursor: (genBtnLocked && hasPlan) ? "not-allowed" : "pointer", fontFamily: "inherit", boxShadow: !hasPlan ? "0 0 20px rgba(232,196,61,.3)" : atLimit || (!prompt.trim() && tab !== T.VID_EDIT && !NO_PROMPT_STYLES.includes(style)) ? "none" : tab === T.IMG ? "0 0 24px rgba(232,196,61,.35)" : "0 0 24px rgba(180,74,255,.3)", color: atLimit || (!prompt.trim() && tab !== T.VID_EDIT && !NO_PROMPT_STYLES.includes(style)) ? "#4a4a62" : "#0a0a0f" }}>
-                {!hasPlan ? t("plan_for_gen") : atLimit ? (lang === "es" ? `Límite: ${jobLimit} simultánea${jobLimit > 1 ? "s" : ""} en curso` : `Limit: ${jobLimit} running`) : genBtnLocked ? t("loading") : (tab === T.IMG && !prompt.trim() && !NO_PROMPT_STYLES.includes(style)) ? (lang === "es" ? `✍️ Escribe un prompt · ⚡ ${curImgCost}` : `✍️ Write a prompt · ⚡ ${curImgCost}`) : NO_PROMPT_STYLES.includes(style) && refImages.length === 0 ? (lang === "es" ? "Sube imagen de referencia" : "Upload reference image") : (() => { const c = tab === T.IMG ? curImgCost : tab === T.VID_EDIT ? curJutsuCost : curVidCost; const have = profile?.credits ?? 0; if (tab === T.VID_EDIT && !c) return lang === "es" ? `Sube un video · desde ⚡ ${jutsuFrom}` : `Upload a video · from ⚡ ${jutsuFrom}`; const vLabel = tab === T.VID_EDIT ? (lang === "es" ? "Generar" : "Generate") : curVidModel.draft ? (lang === "es" ? "Generar borrador" : "Generate draft") : (lang === "es" ? "Generar" : "Generate"); return have < c ? (PACK_ELIGIBLE_PLANS.includes(profile?.plan) ? (lang === "es" ? `⚡ Recargar créditos · necesitas ${c}` : `⚡ Top up credits · need ${c}`) : (lang === "es" ? `Mejorar plan · necesitas ${c} créditos` : `Upgrade plan · need ${c} credits`)) : (lang === "es" ? `${tab === T.IMG ? "Generar imagen" : vLabel} · ⚡ ${c}` : `${tab === T.IMG ? "Generate image" : vLabel} · ⚡ ${c}`); })()}
+                {!hasPlan ? t("plan_for_gen") : atLimit ? (lang === "es" ? `Límite: ${jobLimit} simultánea${jobLimit > 1 ? "s" : ""} en curso` : `Limit: ${jobLimit} running`) : genBtnLocked ? t("loading") : (tab === T.IMG && !prompt.trim() && !NO_PROMPT_STYLES.includes(style)) ? (lang === "es" ? `✍️ Escribe un prompt · ⚡ ${curImgCost}` : `✍️ Write a prompt · ⚡ ${curImgCost}`) : NO_PROMPT_STYLES.includes(style) && refImages.length === 0 ? (lang === "es" ? "Sube imagen de referencia" : "Upload reference image") : (() => { const c = tab === T.IMG ? curImgCost : tab === T.VID_EDIT ? curJutsuCost : curVidCost; const have = profile?.credits ?? 0; if (tab === T.VID_EDIT && !c) return lang === "es" ? `Sube un video · desde ⚡ ${jutsuFrom}` : `Upload a video · from ⚡ ${jutsuFrom}`; const vLabel = tab === T.VID_EDIT ? (lang === "es" ? "Generar" : "Generate") : (curVidModel.draft || curVidModel.res[curVidRes]?.draftRes) ? (lang === "es" ? "Generar borrador" : "Generate draft") : (lang === "es" ? "Generar" : "Generate"); return have < c ? (PACK_ELIGIBLE_PLANS.includes(profile?.plan) ? (lang === "es" ? `⚡ Recargar créditos · necesitas ${c}` : `⚡ Top up credits · need ${c}`) : (lang === "es" ? `Mejorar plan · necesitas ${c} créditos` : `Upgrade plan · need ${c} credits`)) : (lang === "es" ? `${tab === T.IMG ? "Generar imagen" : vLabel} · ⚡ ${c}` : `${tab === T.IMG ? "Generate image" : vLabel} · ⚡ ${c}`); })()}
               </button>
               {activeJobs.length > 0 && <div style={{ marginTop: 9, fontSize: 11, color: "#6a6a82", textAlign: "center" }}>{lang === "es" ? `${activeJobs.length}/${jobLimit} generando · puedes seguir creando` : `${activeJobs.length}/${jobLimit} generating · keep creating`}</div>}
               {genError && <div style={{ marginTop: 10, padding: "8px 12px", borderRadius: 7, background: "rgba(255,77,106,.08)", border: "1px solid rgba(255,77,106,.15)", fontSize: 11, color: "#ff4d6a", textAlign: "center" }}>
@@ -4566,6 +4567,18 @@ export default function App() {
                               </div>
                             )}
                             {favorites[g.id] && <div style={{ position: "absolute", top: 6, right: 6, fontSize: 11 }}>❤️</div>}
+                            {ready && g.draft_id && (() => {
+                              const dm = findVideoModel(g.model_id || "seedance25_draft");
+                              if (!dm.complete) return null;
+                              const c = draftCompleteCredits(dm, g.duration_sec || 5);
+                              const low = (profile?.credits ?? 0) < c;
+                              return (
+                                <button onClick={e => { e.stopPropagation(); if (low) { PACK_ELIGIBLE_PLANS.includes(profile?.plan) ? setShowTopUpMenu(true) : setPage(P.PLANS); return; } handleDraftComplete(g); }}
+                                  style={{ position: "absolute", left: 6, right: 6, bottom: 6, padding: "7px 6px", fontSize: 11, fontWeight: 800, color: "#0a0a0f", background: "linear-gradient(135deg,#e8f542,#e8c23a)", border: "none", borderRadius: 8, cursor: "pointer", fontFamily: "inherit", boxShadow: "0 4px 14px rgba(0,0,0,.5)" }}>
+                                  ⬆ {lang === "es" ? "Generar en 1080p" : "Render in 1080p"} · ⚡ {c}
+                                </button>
+                              );
+                            })()}
                           </div>
                         );
                       })}
@@ -4696,7 +4709,7 @@ export default function App() {
                     return (
                       <button onClick={() => handleDraftComplete(previewItem)} disabled={(profile?.credits ?? 0) < c}
                         style={{ flex: 1, padding: "10px", fontSize: 12, fontWeight: 800, color: "#0a0a0f", background: "#e8f542", border: "none", borderRadius: 8, cursor: "pointer", fontFamily: "inherit", opacity: (profile?.credits ?? 0) < c ? .5 : 1 }}>
-                        {lang === "es" ? "GENERAR EN 1080P" : "RENDER IN 1080P"} · ⚡ {c}
+                        ⬆ {lang === "es" ? "Generar en 1080p" : "Render in 1080p"} · ⚡ {c}
                       </button>
                     );
                   })()}

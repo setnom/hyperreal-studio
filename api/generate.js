@@ -348,7 +348,7 @@ export default async function handler(req, res) {
       const wantAudio = m.audioToggle ? audio === true : true;
       if (isDraftComplete) {
         endpoint = m.complete.ep;
-        body = { draft_id: draftRow.draft_id, resolution: "1080p" };
+        body = m.complete.draftOnly ? { draft_id: draftRow.draft_id } : { draft_id: draftRow.draft_id, resolution: "1080p" };
       } else if (m.kind === "klingO3Edit") {
         endpoint = ep.edit;
         body = { prompt, video_url: vSource };
@@ -410,6 +410,22 @@ export default async function handler(req, res) {
           body = { prompt, ...base };
           if (hasStart) body.image_url = start_frame;
           if (hasEnd)   body.end_image_url = end_frame;
+        }
+      } else if (m.kind === "kling45") {
+        // Kling 4.5 Preview: 480p = draft (fal returns draft_id) · refs → reference-to-video · frames → image-to-video · else text-to-video
+        const ar = m.aspects.includes(aspect_ratio) ? aspect_ratio : "auto";
+        const base = { prompt, duration: vDur, resolution: vRes };
+        if (vMode === "refs" && vImgs.length) {
+          endpoint = ep.ref;
+          body = { ...base, image_urls: vImgs, aspect_ratio: ar };
+        } else if (vMode === "frames" && (hasStart || hasEnd)) {
+          endpoint = ep.i2v;
+          body = { ...base };
+          if (hasStart) body.start_image_url = start_frame;
+          if (hasEnd) body.end_image_url = end_frame;
+        } else {
+          endpoint = ep.t2v;
+          body = { ...base, aspect_ratio: ar };
         }
       } else if (m.kind === "magi") {
         // MAGI-2: references → reference-to-video · start frame → image-to-video (+ optional end frame) · else text-to-video
