@@ -20,3 +20,4 @@ Para el encabezado de Imagen puedes exportar un video corto o un slideshow de 3-
   happywan.mp4 → Happy Wan (Video)
   musevideo2.mp4 → Muse Video 2.0 (Video)
   museimg2.mp4 → Muse Image 2.0 (Imagen)
+  magi2.mp4 → MAGI-2 (Video)

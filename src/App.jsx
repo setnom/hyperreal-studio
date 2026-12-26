@@ -2700,7 +2700,7 @@ export default function App() {
   };
 
   // ── VIDEO PANEL v18 (Higgsfield-style) ──
-  const VID_FAMILY_COLOR = { Kling: "#3b82f6", Seedance: "#6366f1", Wan: "#a855f7", HappyWan: "#22d3ee", Meta: "#0866ff", FLUX: "#f59e0b", MiniMax: "#f43f5e" };
+  const VID_FAMILY_COLOR = { Kling: "#3b82f6", Seedance: "#6366f1", Wan: "#a855f7", HappyWan: "#22d3ee", Meta: "#0866ff", "Sand AI": "#f97316", FLUX: "#f59e0b", MiniMax: "#f43f5e" };
   const vidEditModes = ["edit", "extend"];
   const vidModelsForSub = VIDEO_MODELS.filter(m => vidSub === "edit" ? m.modes.some(md => vidEditModes.includes(md.id)) : m.category === "create");
   const vidModesForSub = curVidModel.modes.filter(md => vidSub === "edit" ? vidEditModes.includes(md.id) : true);

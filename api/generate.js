@@ -411,6 +411,24 @@ export default async function handler(req, res) {
           if (hasStart) body.image_url = start_frame;
           if (hasEnd)   body.end_image_url = end_frame;
         }
+      } else if (m.kind === "magi") {
+        // MAGI-2: references → reference-to-video · start frame → image-to-video (+ optional end frame) · else text-to-video
+        const base = { prompt, duration: vDur, generate_audio: wantAudio };
+        if (aspect_ratio !== "auto" && m.aspects.includes(aspect_ratio)) base.aspect_ratio = aspect_ratio;
+        if (vMode === "refs" && (vImgs.length || vVids.length || vAuds.length)) {
+          endpoint = ep.ref;
+          body = { ...base };
+          if (vImgs.length) body.reference_image_urls = vImgs;
+          if (vVids.length) body.reference_video_urls = vVids;
+          if (vAuds.length) body.reference_audio_urls = vAuds;
+        } else if (vMode === "frames" && hasStart) {
+          endpoint = ep.i2v;
+          body = { ...base, image_url: start_frame };
+          if (hasEnd) body.end_image_url = end_frame;
+        } else {
+          endpoint = ep.t2v;
+          body = { ...base, aspect_ratio: base.aspect_ratio || "16:9" };
+        }
       } else if (m.kind === "muse") {
         // Meta Muse Video 2 — endpoint follows the mode the user picked
         const ar = aspect_ratio !== "auto" && m.aspects.includes(aspect_ratio) ? aspect_ratio : null;

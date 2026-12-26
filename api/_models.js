@@ -105,6 +105,18 @@ export const VIDEO_MODELS = [
     res: { "720p": { perSec: 15, fal: 0.17 }, "1080p": { perSec: 25, fal: 0.29 } }, defRes: "720p",
     modes: [ { id: "frames", frames: 2, endFrame: true } ],
     ep: { t2v: "blackforestlabs/flux-3-max/text-to-video", i2v: "blackforestlabs/flux-3-max/image-to-video" } },
+  // ── Sand AI MAGI-2 (fal) — 1080p only · fal $0.10 per requested second; reference images/videos/audio are free
+  // 10 credits/s → ≥50% margin even at $0.02/credit (≈60% on monthly plans)
+  { id: "magi2", family: "Sand AI", name: "MAGI-2", badge: "Nuevo", kind: "magi", category: "create",
+    durRange: [4, 30], aspects: ["auto", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"], audioToggle: true, audioDefault: true,
+    hero: { title: "MAGI-2", es: "Video en 1080p de hasta 30 s a partir de texto, fotogramas o referencias", en: "1080p video up to 30 s from text, frames or references" },
+    res: { "1080p": { perSec: 10, fal: 0.10 } }, defRes: "1080p",
+    modes: [
+      { id: "refs",   images: 10, videos: 5, audios: 5, videoSec: 30, refsOptional: true,
+        hint: { es: "Opcional · hasta 10 imágenes, 5 videos y 5 audios (no suman costo) · @Image1 @Video1 @Audio1", en: "Optional · up to 10 images, 5 videos, 5 audios (no extra cost) · @Image1 @Video1 @Audio1" } },
+      { id: "frames", frames: 2, endFrame: true },
+    ],
+    ep: { t2v: "sand-ai/magi-2/text-to-video", i2v: "sand-ai/magi-2/image-to-video", ref: "sand-ai/magi-2/reference-to-video" } },
   // ── Meta Muse Video 2 (fal) — 720p only for now. fal: $0.08/s output · $0.08/s input video (edit / extend)
   // 8 credits/s → ≥50% margin even at $0.02/credit (≈60% on monthly plans)
   { id: "musevideo2", family: "Meta", name: "Muse Video 2.0", badge: "Nuevo", kind: "muse", category: "create",
