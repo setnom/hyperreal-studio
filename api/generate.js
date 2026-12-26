@@ -218,11 +218,11 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: `${vModel.name} ${vRes} necesita un fotograma inicial. / requires a start frame.` });
     if (vMd.source && !vSource)
       return res.status(400).json({ error: `${vModel.name} necesita un video. / requires a video.` });
-    if (vMd.id === "refs" && vImgs.length + vVids.length === 0)
+    if (vMd.id === "refs" && !vMd.refsOptional && vImgs.length + vVids.length === 0)
       return res.status(400).json({ error: "Añade al menos una imagen o video de referencia. / Add at least one reference." });
     if (vMd.outFromSource && vImgs.length === 0)
       return res.status(400).json({ error: vMd.id === "swap" ? "Sube una imagen del objeto nuevo. / Upload the new object image." : "Sube al menos una imagen de tu personaje. / Upload at least one character image." });
-    if (vAuds.length && vImgs.length + vVids.length === 0)
+    if (vAuds.length && !vMd.refsOptional && vImgs.length + vVids.length === 0)
       return res.status(400).json({ error: "El audio necesita al menos una imagen o video. / Audio needs an image or video." });
   }
 
@@ -395,6 +395,21 @@ export default async function handler(req, res) {
           if (hasStart) body.image_url = start_frame;
           if (hasEnd)   body.end_image_url = end_frame;
         }
+      } else if (m.kind === "happywan") {
+        // HappyWan refers to inputs as "Image 1 / Video 1 / Audio 1"
+        const hwPrompt = String(prompt).replace(/@(Image|Video|Audio)\s?(\d+)/gi, (_, k, n) => `${k[0].toUpperCase()}${k.slice(1).toLowerCase()} ${n}`);
+        endpoint = ep.ref;
+        body = {
+          prompt: hwPrompt,
+          resolution: vR.apiRes || vRes,
+          duration: vDur,
+          audio: wantAudio,
+          aspect_ratio: aspect_ratio === "auto" || !m.aspects.includes(aspect_ratio) ? "adaptive" : aspect_ratio,
+        };
+        if (vR.hdr) body.hdr = true;
+        if (vImgs.length) body.reference_image_urls = vImgs;
+        if (vVids.length) body.reference_video_urls = vVids;
+        if (vAuds.length) body.reference_audio_urls = vAuds;
       } else if (m.kind === "flux3") {
         const base = { prompt, duration: dur, resolution: vRes, generate_audio: wantAudio };
         if (hasStart) {

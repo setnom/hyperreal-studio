@@ -723,6 +723,7 @@ export default function App() {
   const maxRealism = imgModelId === "gpt2"; // legacy flag kept for older code paths
   const [vidDur, setVidDur] = useState(5);
   const [vidRatio, setVidRatio] = useState("16:9");
+  const [vidFast, setVidFast] = useState(false); // HappyWan: Generación rápida (Prime)
 
   // Motion Control state
   const [motionImage, setMotionImage] = useState(null);       // character image file
@@ -2640,7 +2641,7 @@ export default function App() {
   const curVidNeedsImage = curVidMode === "frames" && (curVidMd.needsImage || curVidModel.res[curVidRes]?.needsImage);
   const curVidBlocked = (curVidNeedsImage && !(curVidMulti ? vidFrames.length : startFrame))
     || (curVidMd.source && !vidRefVideo?.url)
-    || (curVidMode === "refs" && vidOmniImages.length + vidRefVids.length === 0)
+    || (curVidMode === "refs" && !curVidMd.refsOptional && vidOmniImages.length + vidRefVids.length === 0)
     || vidRefUploadingN > 0;
   const renderModelPicker = (kind) => {
     const list = kind === "vid" ? VIDEO_MODELS : IMAGE_MODELS;
@@ -2694,13 +2695,16 @@ export default function App() {
   };
 
   // ── VIDEO PANEL v18 (Higgsfield-style) ──
-  const VID_FAMILY_COLOR = { Kling: "#3b82f6", Seedance: "#6366f1", Wan: "#a855f7", FLUX: "#f59e0b", MiniMax: "#f43f5e" };
+  const VID_FAMILY_COLOR = { Kling: "#3b82f6", Seedance: "#6366f1", Wan: "#a855f7", HappyWan: "#22d3ee", FLUX: "#f59e0b", MiniMax: "#f43f5e" };
   const vidEditModes = ["edit", "extend"];
   const vidModelsForSub = VIDEO_MODELS.filter(m => vidSub === "edit" ? m.modes.some(md => vidEditModes.includes(md.id)) : m.category === "create");
   const vidModesForSub = curVidModel.modes.filter(md => vidSub === "edit" ? vidEditModes.includes(md.id) : true);
   const selectVidModel = (m, sub = vidSub) => {
     setVidModelId(m.id);
     setVidRes(m.defRes);
+    setVidFast(false);
+    if (m.audioToggle && m.audioDefault) setAudioOn(true);
+    if (m.aspects && !m.aspects.includes(vidRatio)) setVidRatio(m.aspects.includes("auto") ? "auto" : m.aspects[0]);
     setVidDur(d => clampDuration(m, d));
     const allowed = m.modes.filter(md => sub === "edit" ? vidEditModes.includes(md.id) : true);
     if (!allowed.some(md => md.id === vidMode)) setVidMode(allowed[0]?.id || "frames");
@@ -2960,8 +2964,8 @@ export default function App() {
           <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(0,0,0,.75) 100%)" }} />
           <button onClick={() => setModelMenuOpen(modelMenuOpen === "vidhero" ? false : "vidhero")} style={{ position: "absolute", top: 10, right: 10, display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 9, background: "rgba(20,20,26,.65)", backdropFilter: "blur(6px)", border: "1px solid rgba(255,255,255,.15)", color: "#f0f0f6", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>✎ {lang === "es" ? "Cambiar" : "Change"}</button>
           <div style={{ position: "absolute", left: 14, bottom: 12 }}>
-            <p style={{ margin: 0, fontSize: 22, fontWeight: 900, color: "#e8f542", letterSpacing: -.5, fontFamily: "'Inter',sans-serif", textTransform: "uppercase" }}>{vidSub === "edit" ? (lang === "es" ? "Editar" : "Edit") : "General"}</p>
-            <p style={{ margin: "2px 0 0", fontSize: 12, color: "#d8d8e4" }}>{m.name}</p>
+            <p style={{ margin: 0, fontSize: 22, fontWeight: 900, color: "#e8f542", letterSpacing: -.5, fontFamily: "'Inter',sans-serif", textTransform: "uppercase" }}>{m.hero && vidSub !== "edit" ? m.hero.title : vidSub === "edit" ? (lang === "es" ? "Editar" : "Edit") : "General"}</p>
+            <p style={{ margin: "2px 0 0", fontSize: 12, color: "#d8d8e4" }}>{m.hero && vidSub !== "edit" ? (lang === "es" ? m.hero.es : m.hero.en) : m.name}</p>
           </div>
         </div>
 
@@ -3130,8 +3134,25 @@ export default function App() {
         </div>
         {Object.keys(m.res).length > 0 && (
           <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-            {settingCard(lang === "es" ? "Calidad" : "Quality", curVidRes, "res")}
+            {settingCard(lang === "es" ? "Calidad" : "Quality", m.res[curVidRes]?.label || curVidRes, "res")}
           </div>
+        )}
+        {m.fastToggle && (
+          <button onClick={() => {
+            const base = curVidRes.replace("_fast", "");
+            const next = !vidFast;
+            setVidFast(next);
+            setVidRes(next ? (m.res[`${base}_fast`] ? `${base}_fast` : "720p_fast") : (m.res[base] ? base : "1080p"));
+            setVidPop(null);
+          }} style={{ ...card, width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px", marginBottom: 8, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+            <span>
+              <span style={{ display: "block", fontSize: 14, color: "#e8e8f0", fontWeight: 500 }}>⚡ {lang === "es" ? "Generación rápida" : "Fast generation"}</span>
+              <span style={{ display: "block", fontSize: 10, color: "#6a6a82", marginTop: 2 }}>{vidFast ? (lang === "es" ? "Más rápida · hasta 4K y 4K HDR" : "Faster · up to 4K & 4K HDR") : (lang === "es" ? "Estándar · más económica · hasta 1080p" : "Standard · cheaper · up to 1080p")}</span>
+            </span>
+            <span style={{ width: 40, height: 22, borderRadius: 11, background: vidFast ? "#e8f542" : "rgba(255,255,255,.12)", position: "relative", transition: "background .2s", flexShrink: 0 }}>
+              <span style={{ position: "absolute", top: 3, left: vidFast ? 21 : 3, width: 16, height: 16, borderRadius: 8, background: vidFast ? "#0a0a0f" : "#e8e8f0", transition: "left .2s" }} />
+            </span>
+          </button>
         )}
 
         {/* Popovers */}
@@ -3156,9 +3177,9 @@ export default function App() {
         )}
         {vidPop === "res" && (
           <div style={{ ...card, padding: 6, marginBottom: 8 }}>
-            {Object.entries(m.res).map(([k, r]) => (
+            {Object.entries(m.res).filter(([, r]) => !m.fastToggle || !!r.fast === vidFast).map(([k, r]) => (
               <button key={k} onClick={() => { setVidRes(k); setVidPop(null); }} style={{ width: "100%", display: "flex", justifyContent: "space-between", padding: "9px 10px", borderRadius: 8, border: "none", background: curVidRes === k ? "rgba(232,196,58,.1)" : "transparent", color: curVidRes === k ? "#e8c23a" : "#e0e0ec", cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
-                <span>{k}{r.needsImage ? (lang === "es" ? " · requiere imagen" : " · needs image") : ""}</span><span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>⚡{r.perSec}/s</span>
+                <span>{r.label || k}{r.needsImage ? (lang === "es" ? " · requiere imagen" : " · needs image") : ""}</span><span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>⚡{r.perSec}/s</span>
               </button>
             ))}
           </div>

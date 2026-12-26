@@ -105,6 +105,28 @@ export const VIDEO_MODELS = [
     res: { "720p": { perSec: 15, fal: 0.17 }, "1080p": { perSec: 25, fal: 0.29 } }, defRes: "720p",
     modes: [ { id: "frames", frames: 2, endFrame: true } ],
     ep: { t2v: "blackforestlabs/flux-3-max/text-to-video", i2v: "blackforestlabs/flux-3-max/image-to-video" } },
+  // ── HappyWan (Wan 4.0 · fal) — slow: alibaba/happy-wan/reference-to-video · fast toggle: alibaba/happy-wan/prime/reference-to-video ──
+  // Credits = output s × perSec + reference-video s × vin. Priced for ≥50% margin even at $0.02/credit (≈60% on monthly plans).
+  { id: "happywan", family: "HappyWan", name: "Happy Wan", badge: "Nuevo", kind: "happywan", category: "create",
+    durRange: [2, 45], aspects: ["auto", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"], audioToggle: true, audioDefault: true, fastToggle: true,
+    hero: { title: "Happy Wan", es: "Crea videos con sonido de hasta 45 segundos", en: "Create videos with sound up to 45 seconds" },
+    res: {
+      // Standard (slow) — fal bills output + reference video at the same rate: $0.05 / $0.10 / $0.20 per s
+      "480p":        { perSec: 5,  vin: 5,  fal: 0.05,  falVin: 0.05 },
+      "720p":        { perSec: 10, vin: 10, fal: 0.10,  falVin: 0.10 },
+      "1080p":       { perSec: 20, vin: 20, fal: 0.20,  falVin: 0.20 },
+      // Fast (Prime) — output $0.068 / $0.14 / $0.28 / $0.51 / $0.59 · reference video $0.0408 / $0.084 / $0.168 / $0.31
+      "480p_fast":   { perSec: 7,  vin: 5,  fal: 0.068, falVin: 0.0408, fast: true, label: "480p",   apiRes: "480p",  ep: { ref: "alibaba/happy-wan/prime/reference-to-video" } },
+      "720p_fast":   { perSec: 14, vin: 9,  fal: 0.14,  falVin: 0.084,  fast: true, label: "720p",   apiRes: "720p",  ep: { ref: "alibaba/happy-wan/prime/reference-to-video" } },
+      "1080p_fast":  { perSec: 28, vin: 17, fal: 0.28,  falVin: 0.168,  fast: true, label: "1080p",  apiRes: "1080p", ep: { ref: "alibaba/happy-wan/prime/reference-to-video" } },
+      "4k_fast":     { perSec: 51, vin: 31, fal: 0.51,  falVin: 0.31,   fast: true, label: "4K",     apiRes: "4k",    ep: { ref: "alibaba/happy-wan/prime/reference-to-video" } },
+      "4k_hdr_fast": { perSec: 59, vin: 31, fal: 0.59,  falVin: 0.31,   fast: true, label: "4K HDR", apiRes: "4k", hdr: true, ep: { ref: "alibaba/happy-wan/prime/reference-to-video" } },
+    }, defRes: "720p", billing: "split",
+    modes: [
+      { id: "refs", images: 50, videos: 10, audios: 10, videoSec: 45, refsOptional: true,
+        hint: { es: "Opcional · hasta 50 imágenes, 10 videos y 10 audios · @Image1 @Video1 @Audio1", en: "Optional · up to 50 images, 10 videos, 10 audios · @Image1 @Video1 @Audio1" } },
+    ],
+    ep: { ref: "alibaba/happy-wan/reference-to-video" } },
   // ── MiniMax ──
   { id: "minimax_h3", family: "MiniMax", name: "MiniMax H3 Max", badge: "", kind: "minimax", category: "create",
     durRange: [5, 15], aspects: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
@@ -161,6 +183,7 @@ export function videoCredits(model, durationSec, res, inputSec = 0, mode = "fram
     return r.perSec * src;
   }
   const out = clampDuration(model, durationSec);
+  if (model.billing === "split") return r.perSec * out + Math.ceil((r.vin || 0) * inSec); // HappyWan: output + ref video at their own rates
   if (inSec > 0 && r.vin) {
     const billed = model.billing === "min2x" ? Math.max(out + inSec, 2 * out) : out + inSec;
     return Math.ceil(r.vin * billed);
