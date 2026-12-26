@@ -1708,6 +1708,11 @@ export default function App() {
     return () => clearTimeout(id);
   }, [genError]);
   useEffect(() => { const st = STYLES.find(x => x.id === style); if (st?.onlyModel && st.onlyModel !== imgModelId) setStyle("neutral"); }, [imgModelId]); // eslint-disable-line
+  useEffect(() => { // v36: keep aspect ratio / quality valid for the selected image model
+    const im = findImageModel(imgModelId);
+    if (!(im.aspects || RATIOS).includes(ratio)) setRatio("auto");
+    if (im.maxRes === "2K" && imgQuality === "4K") setImgQuality("2K");
+  }, [imgModelId]); // eslint-disable-line
   // v23: the right-hand feed also serves Motion/Director/Img Pro/Vid Pro → refresh it when those start/finish
   useEffect(() => { if (!session || ![T.MOT, T.DIR, T.WS_IMG, T.WS_VID].includes(tab)) return; const id = setTimeout(reloadGens, genning ? 2500 : 900); return () => clearTimeout(id); }, [genning, genResult]); // eslint-disable-line
   // Permanently delete a generation (DB row + our stored file + favorite)
@@ -2695,7 +2700,7 @@ export default function App() {
   };
 
   // ── VIDEO PANEL v18 (Higgsfield-style) ──
-  const VID_FAMILY_COLOR = { Kling: "#3b82f6", Seedance: "#6366f1", Wan: "#a855f7", HappyWan: "#22d3ee", FLUX: "#f59e0b", MiniMax: "#f43f5e" };
+  const VID_FAMILY_COLOR = { Kling: "#3b82f6", Seedance: "#6366f1", Wan: "#a855f7", HappyWan: "#22d3ee", Meta: "#0866ff", FLUX: "#f59e0b", MiniMax: "#f43f5e" };
   const vidEditModes = ["edit", "extend"];
   const vidModelsForSub = VIDEO_MODELS.filter(m => vidSub === "edit" ? m.modes.some(md => vidEditModes.includes(md.id)) : m.category === "create");
   const vidModesForSub = curVidModel.modes.filter(md => vidSub === "edit" ? vidEditModes.includes(md.id) : true);
@@ -3508,8 +3513,9 @@ export default function App() {
               {tab === T.IMG && (() => {
                 const curStyle = STYLES.find(s => s.id === style) || STYLES.find(s => s.id === "neutral");
                 const planQualities = { test: ["1K"], basic: ["1K"], pro: ["1K", "2K"], creator: ["1K", "2K", "4K"] };
-                const qualities = planQualities[profile?.plan] || ["1K"];
-                const showQuality = qualities.length > 1 && (curImgModel.kind === "nano" || !!curImgModel.gptQualities);
+                const QORDER = ["1K", "2K", "4K"];
+                const qualities = (planQualities[profile?.plan] || ["1K"]).filter(q => !curImgModel.maxRes || QORDER.indexOf(q) <= QORDER.indexOf(curImgModel.maxRes));
+                const showQuality = qualities.length > 1 && (curImgModel.kind === "nano" || curImgModel.kind === "muse" || !!curImgModel.gptQualities);
                 const imgFamilies = [...new Set(IMAGE_MODELS.map(m => m.family))];
                 const stylesAvail = STYLES.filter(s => !s.onlyModel || s.onlyModel === curImgModel.id);
                 const stylesSorted = [...stylesAvail.filter(s => s.id === "neutral"), ...stylesAvail.filter(s => s.onlyModel), ...stylesAvail.filter(s => s.id !== "neutral" && !s.onlyModel)];
@@ -3583,7 +3589,7 @@ export default function App() {
                         : s.id === "idsheet" ? LL("Hoja de personaje VFX 16:9 · estatura en cm · requiere fotos", "16:9 VFX character sheet · height in cm · needs photos")
                         : (s.id === "restore" || s.id === "colorize") ? LL("Requiere 1 imagen de referencia", "Needs 1 reference image") : null,
                     })), style, setStyle)}
-                    {uiPopList("imgRatio", RATIOS.map(r => ({ id: r, label: r === "auto" ? "Auto" : r, icon: <RatioShape r={r} active={ratio === r} color="#e8c23a" /> })), ratio, setRatio)}
+                    {uiPopList("imgRatio", (curImgModel.aspects || RATIOS).map(r => ({ id: r, label: r === "auto" ? "Auto" : r, icon: <RatioShape r={r} active={ratio === r} color="#e8c23a" /> })), ratio, setRatio)}
                     {style === "idsheet" && (
                       <div style={{ ...uiCard, padding: "12px 14px", marginBottom: 8, borderColor: "rgba(232,196,58,.25)" }}>
                         {uiLabel(LL("🪪 Estatura del personaje", "🪪 Character height"), "CM")}

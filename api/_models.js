@@ -105,6 +105,21 @@ export const VIDEO_MODELS = [
     res: { "720p": { perSec: 15, fal: 0.17 }, "1080p": { perSec: 25, fal: 0.29 } }, defRes: "720p",
     modes: [ { id: "frames", frames: 2, endFrame: true } ],
     ep: { t2v: "blackforestlabs/flux-3-max/text-to-video", i2v: "blackforestlabs/flux-3-max/image-to-video" } },
+  // ── Meta Muse Video 2 (fal) — 720p only for now. fal: $0.08/s output · $0.08/s input video (edit / extend)
+  // 8 credits/s → ≥50% margin even at $0.02/credit (≈60% on monthly plans)
+  { id: "musevideo2", family: "Meta", name: "Muse Video 2.0", badge: "Nuevo", kind: "muse", category: "create",
+    durRange: [4, 30], aspects: ["auto", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+    hero: { title: "Muse Video 2.0", es: "Video con sonido, hasta 30 segundos", en: "Video with sound, up to 30 seconds" },
+    res: { "720p": { perSec: 8, vin: 8, fal: 0.08, falVin: 0.08 } }, defRes: "720p", billing: "sum",
+    modes: [
+      { id: "refs",   images: 20, videos: 0, audios: 5, refsOptional: true,
+        hint: { es: "Opcional · hasta 20 imágenes y 5 audios · @Image1 @Audio1", en: "Optional · up to 20 images and 5 audios · @Image1 @Audio1" } },
+      { id: "frames", frames: 1, hint: { es: "Fotograma inicial opcional (sin imagen = texto a video)", en: "Optional start frame (no image = text to video)" } },
+      { id: "edit",   images: 20, videos: 0, source: true, sourceSec: 30, minSourceSec: 4, hint: { es: "Video de 4 a 30 s · el resultado dura lo mismo", en: "4–30 s video · output keeps its length" } },
+      { id: "extend", images: 20, videos: 0, source: true, sourceSec: 30, minSourceSec: 4, hint: { es: "Continúa tu video (mín. 4 s) · solo devuelve la parte nueva", en: "Continues your video (min 4 s) · returns only the new part" } },
+    ],
+    ep: { t2v: "meta/muse-video-2/text-to-video", i2v: "meta/muse-video-2/image-to-video", ref: "meta/muse-video-2/reference-to-video",
+          v2v: "meta/muse-video-2/video-to-video", cont: "meta/muse-video-2/continue-video" } },
   // ── HappyWan (Wan 4.0 · fal) — slow: alibaba/happy-wan/reference-to-video · fast toggle: alibaba/happy-wan/prime/reference-to-video ──
   // Credits = output s × perSec + reference-video s × vin. Priced for ≥50% margin even at $0.02/credit (≈60% on monthly plans).
   { id: "happywan", family: "HappyWan", name: "Happy Wan", badge: "Nuevo", kind: "happywan", category: "create",
@@ -217,6 +232,11 @@ export const IMAGE_MODELS = [
   { id: "flux2pro", family: "Black Forest Labs", name: "FLUX.2 Pro", badge: "",     kind: "flux",
     cost: 5, costWithRefs: 10, falCost: 0.045, falCostWithRefs: 0.09,
     t2i: "fal-ai/flux-2-pro", edit: "fal-ai/flux-2-pro/edit", maxRefs: 4 },
+  // Meta Muse Image 2 (fal) — $0.01 per image (t2i and edit, up to 10 refs). 1K ≈1 MP · 2K ≈2.4 MP. ≥87% margin.
+  { id: "museimg2", family: "Meta", name: "Muse Image 2.0", badge: "Nuevo", kind: "muse",
+    cost: { "1K": 4, "2K": 6, "4K": 6 }, falCost: { "1K": 0.01, "2K": 0.01, "4K": 0.01 }, maxRes: "2K",
+    aspects: ["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "4:5", "5:4", "21:9"],
+    t2i: "meta/muse-image-2", edit: "meta/muse-image-2/edit", maxRefs: 10 },
   { id: "seedream5",family: "ByteDance",name: "Seedream 5.0 Pro", badge: "",        kind: "seedream",
     cost: 6, falCost: 0.0675,
     t2i: "bytedance/seedream/v5/pro/text-to-image", maxRefs: 0 },

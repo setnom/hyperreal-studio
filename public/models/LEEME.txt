@@ -18,3 +18,5 @@ v23 — Encabezados de las demás pestañas (mismo formato 720x360, 3-5 s, sin a
   vidpro.mp4    → Vid Pro
 Para el encabezado de Imagen puedes exportar un video corto o un slideshow de 3-4 imágenes con zoom lento.
   happywan.mp4 → Happy Wan (Video)
+  musevideo2.mp4 → Muse Video 2.0 (Video)
+  museimg2.mp4 → Muse Image 2.0 (Imagen)

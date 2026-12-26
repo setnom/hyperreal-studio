@@ -136,6 +136,8 @@ export default async function handler(req, res) {
   const isVid = type === "video";
   const validRatios = isVid ? VALID_RATIOS_VID : VALID_RATIOS_IMG;
   const safeRatio = validRatios.includes(aspect_ratio) ? aspect_ratio : (isVid ? "16:9" : "1:1");
+  const museImgModel = !isVid && model_id === "museimg2" ? IMAGE_MODELS.find(m => m.id === "museimg2") : null;
+  const museRatio = museImgModel && museImgModel.aspects.includes(aspect_ratio) ? aspect_ratio : "auto";
 
   let userId;
   try {
@@ -187,7 +189,8 @@ export default async function handler(req, res) {
     const planMax = RESOLUTION_MAP[userPlan] || "1K";
     const ORDER = ["1K", "2K", "4K"];
     const requestedRes = ["1K", "2K", "4K"].includes(image_quality) ? image_quality : "1K";
-    return ORDER[Math.min(ORDER.indexOf(requestedRes), ORDER.indexOf(planMax))];
+    const capped = ORDER[Math.min(ORDER.indexOf(requestedRes), ORDER.indexOf(planMax))];
+    return model_id === "museimg2" && capped === "4K" ? "2K" : capped;
   })();
 
   // Model selection (server decides price — never trust the client)
@@ -316,6 +319,19 @@ export default async function handler(req, res) {
         if (sizes[r]) body.image_size = { width: sizes[r][0], height: sizes[r][1] };
         // ID Sheet: full master prompt is built here (bypasses the 2000-char user prompt cap) · always 16:9
         if (isIdSheet) body.prompt = buildIdSheetPrompt(char_height, rawUserPrompt).prompt;
+      } else if (iModel.kind === "muse") {
+        // Muse Image 2: 2K → aspect_ratio (~2.4 MP) · 1K → exact ~1 MP size · Auto → model picks the shape
+        const res2k = imageResolution !== "1K";
+        body = { prompt, num_images: 1, output_format: "png" };
+        if (museRatio !== "auto") {
+          if (res2k) body.aspect_ratio = museRatio;
+          else {
+            const [rw, rh] = museRatio.split(":").map(Number);
+            const w = Math.round(Math.sqrt(1048576 * rw / rh) / 16) * 16;
+            const h = Math.round(1048576 / w / 16) * 16;
+            body.image_size = { width: w, height: h };
+          }
+        }
       } else if (iModel.kind === "nano") {
         body = { prompt, resolution: imageResolution, limit_generations: true };
         if (safeRatio !== "auto") body.aspect_ratio = safeRatio;
@@ -395,6 +411,29 @@ export default async function handler(req, res) {
           if (hasStart) body.image_url = start_frame;
           if (hasEnd)   body.end_image_url = end_frame;
         }
+      } else if (m.kind === "muse") {
+        // Meta Muse Video 2 — endpoint follows the mode the user picked
+        const ar = aspect_ratio !== "auto" && m.aspects.includes(aspect_ratio) ? aspect_ratio : null;
+        if (vMode === "edit") {
+          endpoint = ep.v2v;
+          body = { prompt, video_urls: [vSource], duration: Math.min(30, Math.max(4, Math.ceil(inputSec || 5))), resolution: "720p" };
+        } else if (vMode === "extend") {
+          endpoint = ep.cont;
+          body = { prompt, video_url: vSource, duration: vDur, resolution: "720p" };
+        } else if (vMode === "refs" && (vImgs.length || vAuds.length)) {
+          endpoint = ep.ref;
+          body = { prompt, duration: vDur, resolution: "720p" };
+          if (ar) body.aspect_ratio = ar;
+        } else if (vMode === "frames" && hasStart) {
+          endpoint = ep.i2v;
+          body = { prompt, image_url: start_frame, duration: vDur, resolution: "720p" };
+          if (ar) body.aspect_ratio = ar;
+        } else {
+          endpoint = ep.t2v;
+          body = { prompt, duration: vDur, resolution: "720p", aspect_ratio: ar || "16:9" };
+        }
+        if (vImgs.length && vMode !== "frames") body.reference_image_urls = vImgs;
+        if (vAuds.length && vMode === "refs") body.reference_audio_urls = vAuds;
       } else if (m.kind === "happywan") {
         // HappyWan refers to inputs as "Image 1 / Video 1 / Audio 1"
         const hwPrompt = String(prompt).replace(/@(Image|Video|Audio)\s?(\d+)/gi, (_, k, n) => `${k[0].toUpperCase()}${k.slice(1).toLowerCase()} ${n}`);
