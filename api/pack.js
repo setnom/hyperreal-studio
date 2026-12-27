@@ -182,24 +182,6 @@ export default async function handler(req, res) {
 
   console.log(`✓ Pack applied: +${creditsAdded} credits for ${userEmail}`);
 
-  // Log transaction for audit trail
-  try {
-    await fetch(`${SB_URL}/rest/v1/credit_transactions`, {
-      method: "POST",
-      headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        user_id: userId,
-        type: "pack_purchase",
-        description: `Pack de créditos: +${creditsAdded} créditos`,
-        images_delta: 0,
-        videos_delta: 0,
-        credits_delta: creditsAdded,
-        credits_after: updated.credits,
-        stripe_ref: session_id,
-      }),
-    });
-  } catch(e) { console.error("logTransaction error:", e.message); }
-
   return res.status(200).json({
     ok: true, type, amount: amountNum, added: creditsAdded,
     credits: updated.credits,

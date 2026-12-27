@@ -1,5 +1,5 @@
 import Stripe from 'stripe';
-import { addCredits, IMG_UNIT, VID_UNIT, classifyFailure, tagFailure, PACK_CATALOG, packFromSession, applyPackPayment } from './_credits.js';
+import { addCredits, IMG_UNIT, VID_UNIT, classifyFailure, tagFailure, PACK_CATALOG, packFromSession, applyPackPayment, logTx } from './_credits.js';
 
 async function getRawBody(req) {
   const chunks = [];
@@ -97,13 +97,9 @@ async function findUserByEmail(email, serviceKey) {
 }
 
 async function logTransaction(userId, data, serviceKey) {
-  try {
-    await fetch(`${SB_URL}/rest/v1/credit_transactions`, {
-      method: "POST",
-      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ user_id: userId, ...data }),
-    });
-  } catch(e) { console.error("logTransaction error:", e.message); }
+  // v39: the DB trigger writes the ledger row; here we only add its label (type/description)
+  const { type, description, plan, stripe_ref } = data || {};
+  await logTx(userId, { type, description, meta: { plan, stripe_ref } }, serviceKey);
 }
 
 async function activatePlan(userId, newPlan, email, serviceKey, periodEnd = null, isRenewal = false) {
@@ -232,7 +228,8 @@ export default async function handler(req, res) {
           const url = extractUrl(payload);
           if (url) await fetch(`${SB_URL}/rest/v1/generations?id=eq.${genRow.id}`, { method: "PATCH", headers: { ...sbH(SERVICE_KEY), Prefer: "return=minimal" }, body: JSON.stringify({ result_url: url, status: "completed" }) }).catch(() => {});
           if (url && payload?.draft_id) await fetch(`${SB_URL}/rest/v1/generations?id=eq.${genRow.id}`, { method: "PATCH", headers: { ...sbH(SERVICE_KEY), Prefer: "return=minimal" }, body: JSON.stringify({ draft_id: payload.draft_id }) }).catch(() => {});
-        } else if (status === "ERROR") {
+        }
+        if (status === "ERROR" || (status === "OK" && !extractUrl(payload))) {
           // Idempotent: only the request that flips processing→failed refunds (status.js may race)
           try {
             const failRes = await fetch(`${SB_URL}/rest/v1/generations?id=eq.${genRow.id}&status=eq.processing`, { method: "PATCH", headers: { ...sbH(SERVICE_KEY), Prefer: "return=representation" }, body: JSON.stringify({ result_url: null, status: "failed" }) });

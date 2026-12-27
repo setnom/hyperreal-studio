@@ -1079,29 +1079,6 @@ export default function App() {
         setGens(mapped);
         setVisibleCount(20);
 
-        // ── Clean up stale processing gens (> 6 hours old with no result) ──
-        const STALE_AGE = 6 * 60 * 60 * 1000;
-        const stale = g.filter(gen =>
-          gen.status === "processing" &&
-          gen.result_url?.includes("|") &&
-          (Date.now() - new Date(gen.created_at).getTime()) > STALE_AGE
-        );
-        if (stale.length > 0) {
-          console.log(`Cleaning up ${stale.length} stale processing gen(s)`);
-          for (const gen of stale) {
-            try {
-              await fetch(`${SB_URL}/rest/v1/generations?id=eq.${gen.id}`, {
-                method: "PATCH",
-                headers: { ...hdr(s.access_token), Prefer: "return=minimal" },
-                body: JSON.stringify({ status: "failed" }),
-              });
-            } catch {}
-          }
-          setGens(prev => prev.map(gen =>
-            stale.find(s => s.id === gen.id) ? { ...gen, status: "failed" } : gen
-          ).filter(gen => gen.status !== "dismissed"));
-        }
-
         // ── Recover ALL pending generations silently ──────────────────────
         const pendings = g.filter(gen =>
           gen.status === "processing" &&
@@ -1156,31 +1133,24 @@ export default function App() {
               }
             };
 
-            const handleFailed = () => {
-              console.log(`✗ Gen ${pending.id} failed — removing`);
-              setGens(prev => prev.filter(gen => gen.id !== pending.id));
+            const handleFailed = (msg) => {
+              // v39: visible final state — the tile shows "Error · créditos reembolsados" instead of vanishing
+              console.log(`✗ Gen ${pending.id} failed — refunded`);
+              setGens(prev => prev.map(gen => gen.id === pending.id ? { ...gen, status: "failed", refunded: true, url: null, result_url: null, fail_reason: /sensible|nsfw|seguridad|personas reales/i.test(msg || "") ? "nsfw" : "error" } : gen));
               refreshCredits();
             };
 
-            const handleExpired = async () => {
-              console.log(`Gen ${pending.id} expired — marking failed`);
-              try {
-                await fetch(`${SB_URL}/rest/v1/generations?id=eq.${pending.id}`, {
-                  method: "PATCH",
-                  headers: { ...hdr(s.access_token), Prefer: "return=minimal" },
-                  body: JSON.stringify({ status: "failed" }),
-                });
-              } catch {}
-              setGens(prev => prev.filter(gen => gen.id !== pending.id));
-            };
+            // v39: the browser never marks a job failed by itself (that skipped the refund). The server fails + refunds
+            // any job past its time limit, so here we just stop polling; the next visit resolves it.
+            const handleExpired = async () => {};
 
             // Always check once immediately regardless of age
             const sd = await checkStatus();
             if (sd.status === "COMPLETED" && sd.url) { handleCompleted(sd.url); return; }
-            if (sd.status === "FAILED") { handleFailed(); return; }
+            if (sd.status === "FAILED") { handleFailed(sd.error); return; }
 
             // If too old and still not done — give up
-            if (age > MAX_POLL_AGE) { await handleExpired(); return; }
+            if (age > MAX_POLL_AGE) return;
 
             // Still IN_PROGRESS — poll silently in background (every 4s, up to 20 min)
             const MAX_ATTEMPTS = Math.ceil((20 * 60 * 1000) / 4000); // ~300 attempts
@@ -1190,7 +1160,7 @@ export default function App() {
               if (attempts > MAX_ATTEMPTS) { await handleExpired(); return; }
               const d = await checkStatus();
               if (d.status === "COMPLETED" && d.url) { handleCompleted(d.url); playDoneSound(); return; }
-              if (d.status === "FAILED") { handleFailed(); return; }
+              if (d.status === "FAILED") { handleFailed(d.error); return; }
               setTimeout(poll, 4000);
             };
             setTimeout(poll, 4000);
@@ -2011,7 +1981,6 @@ export default function App() {
   const TxHistoryModal = () => {
     useEffect(() => {
       if (!showTxHistory || !session?.access_token || !session?.user?.id) return;
-      if (txHistory !== null) return; // already loaded
       sb.getTxHistory(session.user.id, session.access_token)
         .then(data => setTxHistory(Array.isArray(data) ? data : []))
         .catch(() => setTxHistory([]));
@@ -2028,7 +1997,8 @@ export default function App() {
         pack_purchase: lang === "es" ? "📦 Pack de créditos" : "📦 Credit pack",
         generation: lang === "es" ? "⚡ Generación" : "⚡ Generation",
         refund: lang === "es" ? "↩️ Reembolso" : "↩️ Refund",
-        admin: lang === "es" ? "🔧 Ajuste admin" : "🔧 Admin adjustment",
+        admin: lang === "es" ? "🎁 Créditos agregados" : "🎁 Credits added",
+        usage: lang === "es" ? "⚡ Uso de créditos" : "⚡ Credits used",
       };
       return map[type] || type;
     };
@@ -2072,13 +2042,19 @@ export default function App() {
                     <p style={{ fontSize: 9, color: "#3a3a50", margin: 0 }}>{fmtDate(tx.created_at)}</p>
                   </div>
                   <div style={{ textAlign: "right", flexShrink: 0 }}>
-                    {tx.images_delta !== 0 && (
+                    {!!tx.credits_delta && (
+                      <p style={{ fontSize: 12, fontWeight: 700, color: deltaColor(tx.credits_delta), margin: "0 0 2px", fontFamily: "'JetBrains Mono',monospace" }}>
+                        ⚡ {fmt(tx.credits_delta)}
+                        {tx.credits_after !== null && tx.credits_after !== undefined && <span style={{ color: "#5a5a70", fontSize: 9, fontWeight: 400 }}> → {tx.credits_after}</span>}
+                      </p>
+                    )}
+                    {!!tx.images_delta && !tx.credits_delta && (
                       <p style={{ fontSize: 11, fontWeight: 700, color: deltaColor(tx.images_delta), margin: "0 0 2px", fontFamily: "'JetBrains Mono',monospace" }}>
                         🖼️ {fmt(tx.images_delta)}
                         {tx.images_after !== null && tx.images_after !== undefined && <span style={{ color: "#3a3a50", fontSize: 9, fontWeight: 400 }}> → {tx.images_after}</span>}
                       </p>
                     )}
-                    {tx.videos_delta !== 0 && (
+                    {!!tx.videos_delta && !tx.credits_delta && (
                       <p style={{ fontSize: 11, fontWeight: 700, color: deltaColor(tx.videos_delta), margin: 0, fontFamily: "'JetBrains Mono',monospace" }}>
                         🎬 {fmt(tx.videos_delta)}
                         {tx.videos_after !== null && tx.videos_after !== undefined && <span style={{ color: "#3a3a50", fontSize: 9, fontWeight: 400 }}> → {tx.videos_after}</span>}
@@ -4560,7 +4536,7 @@ export default function App() {
                             {ready ? (
                               g.type === "image"
                                 ? <img src={g.url} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} onError={e => { e.currentTarget.style.display = "none"; }} />
-                                : <video src={g.url} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} onMouseEnter={e => e.target.play()} onMouseLeave={e => { e.target.pause(); e.target.currentTime = 0; }} />
+                                : <video src={`${g.url}#t=0.1`} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} onMouseEnter={e => e.target.play()} onMouseLeave={e => { e.target.pause(); e.target.currentTime = 0; }} />
                             ) : (
                               <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
                                 <div style={{ width: 20, height: 20, border: "2px solid rgba(232,196,58,.2)", borderTop: "2px solid #e8c23a", borderRadius: "50%", animation: "spin .8s linear infinite" }} />
@@ -4608,7 +4584,7 @@ export default function App() {
                   {gens.filter(g => g.status !== "failed" && g.status !== "dismissed").slice(0, visibleCount).map((g, i) => (
                     <div key={g.id || i} onClick={() => openPreview(g, gens.indexOf(g))} style={{ breakInside: "avoid", marginBottom: 8, borderRadius: 10, overflow: "hidden", border: "1px solid rgba(255,255,255,.05)", cursor: "pointer", transition: "opacity .15s" }} onMouseEnter={e => e.currentTarget.style.opacity = ".8"} onMouseLeave={e => e.currentTarget.style.opacity = "1"}>
                       {g.url && g.status !== "processing" ? (
-                        g.type === "image" ? <img src={g.url} alt="" loading="lazy" style={{ width: "100%", display: "block" }} onError={e => { e.currentTarget.parentElement.style.display = "none"; }} /> : <video src={g.url} muted style={{ width: "100%", display: "block" }} onMouseEnter={e => e.target.play()} onMouseLeave={e => { e.target.pause(); e.target.currentTime = 0; }} />
+                        g.type === "image" ? <img src={g.url} alt="" loading="lazy" style={{ width: "100%", display: "block" }} onError={e => { e.currentTarget.parentElement.style.display = "none"; }} /> : <video src={`${g.url}#t=0.1`} muted playsInline preload="metadata" style={{ width: "100%", display: "block" }} onMouseEnter={e => e.target.play()} onMouseLeave={e => { e.target.pause(); e.target.currentTime = 0; }} />
                       ) : (
                         <div style={{ height: 140, background: "rgba(255,255,255,.02)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28 }}>
                           {g.status === "processing" ? <div style={{ width: 22, height: 22, border: "2px solid rgba(0,240,255,.2)", borderTop: "2px solid #00f0ff", borderRadius: "50%", animation: "spin .8s linear infinite" }} /> : (g.type === "image" ? "🖼️" : "🎬")}

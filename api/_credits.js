@@ -52,7 +52,10 @@ export async function addCredits(userId, amount, key) {
       method: "PATCH", headers: h(key, true), body: JSON.stringify({ credits: before + amount }),
     });
     const rows = r.ok ? await r.json() : [];
-    if (Array.isArray(rows) && rows.length > 0) return before + amount;
+    if (Array.isArray(rows) && rows.length > 0) {
+      await logTx(userId, { type: "refund", description: "Reembolso · generación fallida", credits_delta: amount, credits_after: before + amount }, key);
+      return before + amount;
+    }
     await new Promise(res => setTimeout(res, 120 + Math.random() * 200));
   }
   console.error(`addCredits failed user=${userId} amount=${amount}`);
@@ -113,8 +116,33 @@ export async function applyPackPayment(userId, credits, paymentId, key) {
       body: JSON.stringify({ credits: (cur.credits || 0) + credits, processed_pack_payments: [...done, paymentId] }),
     });
     const rows = upd.ok ? await upd.json() : [];
-    if (Array.isArray(rows) && rows.length) return "applied";
+    if (Array.isArray(rows) && rows.length) {
+      await logTx(userId, { type: "pack_purchase", description: `Pack de créditos: +${credits} créditos`, credits_delta: credits, credits_after: (cur.credits || 0) + credits, meta: { stripe_ref: paymentId } }, key);
+      return "applied";
+    }
     await new Promise(res => setTimeout(res, 150 + Math.random() * 200));
   }
   return "error";
+}
+
+// ─── Credit ledger (credit_transactions) ───
+// A DB trigger (SQL_MIGRATION_V39.sql) writes one row for EVERY change of profiles.credits — usage, refunds, packs,
+// plan renewals and manual grants made in the Supabase dashboard. This helper only adds the label to that row.
+// If the trigger isn't installed yet it inserts the row itself. Never throws; never blocks a generation.
+export async function logTx(userId, data = {}, key) {
+  try {
+    const H = { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
+    const since = new Date(Date.now() - 60 * 1000).toISOString();
+    let q = `${SB_URL}/rest/v1/credit_transactions?user_id=eq.${userId}&description=is.null&created_at=gte.${since}&select=id&order=created_at.desc&limit=1`;
+    if (Number.isFinite(data.credits_delta)) q += `&credits_delta=eq.${data.credits_delta}`;
+    const r = await fetch(q, { headers: H });
+    const row = r.ok ? (await r.json())?.[0] : null;
+    const label = { type: data.type || "admin", description: data.description || null, ...(data.meta ? { meta: data.meta } : {}) };
+    if (row?.id) {
+      await fetch(`${SB_URL}/rest/v1/credit_transactions?id=eq.${row.id}`, { method: "PATCH", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(label) });
+    } else if (r.ok && Number.isFinite(data.credits_delta)) {
+      await fetch(`${SB_URL}/rest/v1/credit_transactions`, { method: "POST", headers: { ...H, Prefer: "return=minimal" },
+        body: JSON.stringify({ user_id: userId, ...label, credits_delta: data.credits_delta, credits_after: data.credits_after ?? null }) });
+    }
+  } catch (e) { console.error("logTx:", e.message); }
 }

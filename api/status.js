@@ -127,15 +127,28 @@ export default async function handler(req, res) {
 
   const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
+  // v39 — no job may stay "processing" forever: past the limit it is failed + refunded (idempotent)
+  let jobAgeMs = 0;
+  const JOB_LIMIT_MS = request_id === "pending" ? 15 * 60 * 1000 : 3 * 60 * 60 * 1000;
+  const pendingReply = async (st, extra = {}) => {
+    if (jobAgeMs > JOB_LIMIT_MS) {
+      const msg = "La generación no terminó a tiempo. Tus créditos fueron devueltos. / Generation timed out. Credits refunded.";
+      if (SERVICE_KEY) await refundCredits(userId, endpoint, request_id, SERVICE_KEY, "timeout");
+      return res.status(200).json({ status: "FAILED", error: msg });
+    }
+    return res.status(200).json({ status: st, ...extra });
+  };
+
   // Ownership check
   if (SERVICE_KEY) {
     try {
       const searchKey = encodeURIComponent(request_id + "|" + endpoint);
       const ownerRes = await fetch(
-        `${SB_URL}/rest/v1/generations?result_url=eq.${searchKey}&select=user_id&limit=1`,
+        `${SB_URL}/rest/v1/generations?result_url=eq.${searchKey}&select=user_id,created_at&limit=1`,
         { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
       );
       const ownerRows = await ownerRes.json();
+      if (ownerRows?.[0]?.created_at) jobAgeMs = Date.now() - new Date(ownerRows[0].created_at).getTime();
       if (Array.isArray(ownerRows) && ownerRows.length > 0 && ownerRows[0].user_id !== userId) {
         return res.status(403).json({ error: "Access denied" });
       }
@@ -143,16 +156,16 @@ export default async function handler(req, res) {
   }
 
   // ── Wavespeed jobs (NanoJutsu · Seedance 2.5 Motion Control) ──
-  if (typeof endpoint === "string" && endpoint.startsWith("ws:")) {
+  if (typeof endpoint === "string" && (endpoint.startsWith("ws:") || endpoint.startsWith("ws-"))) {
     if (!/^[A-Za-z0-9_-]{6,100}$/.test(request_id)) return res.status(400).json({ error: "Invalid request_id" });
     const WS_KEY = process.env.WAVESPEED_API_KEY;
     if (!WS_KEY) return res.status(500).json({ error: "Server misconfiguration" });
     try {
       const pr = await fetch(`https://api.wavespeed.ai/api/v3/predictions/${request_id}/result`, { headers: { Authorization: `Bearer ${WS_KEY}` } });
-      if (pr.status === 404) return res.status(200).json({ status: "IN_QUEUE" });
+      if (pr.status === 404) return pendingReply("IN_QUEUE");
       const pd = await pr.json().catch(() => ({}));
       if (!pr.ok) {
-        if (pr.status >= 500) return res.status(200).json({ status: "IN_PROGRESS" });
+        if (pr.status >= 500) return pendingReply("IN_PROGRESS");
         const errMsg = humanizeError(pd?.message || pd?.error || "Generation failed");
         if (SERVICE_KEY) await refundCredits(userId, endpoint, request_id, SERVICE_KEY, errMsg);
         return res.status(200).json({ status: "FAILED", error: errMsg });
@@ -178,19 +191,22 @@ export default async function handler(req, res) {
         if (SERVICE_KEY) await refundCredits(userId, endpoint, request_id, SERVICE_KEY, errMsg);
         return res.status(200).json({ status: "FAILED", error: errMsg });
       }
-      return res.status(200).json({ status: st === "created" || st === "pending" ? "IN_QUEUE" : "IN_PROGRESS" });
+      return pendingReply(st === "created" || st === "pending" ? "IN_QUEUE" : "IN_PROGRESS");
     } catch (e) {
       console.error("Wavespeed status error:", e.message);
-      return res.status(200).json({ status: "IN_PROGRESS" });
+      return pendingReply("IN_PROGRESS");
     }
   }
 
+  // fal queue: status/result live under the app id (owner/alias), e.g. "meta/muse-image-2/edit" → "meta/muse-image-2".
+  // Using the full sub-path made every job recovered after a page refresh look "in progress" forever.
+  const falApp = typeof endpoint === "string" && /^[\w.-]+\/[\w.-]+(\/[\w.\/-]+)?$/.test(endpoint) ? endpoint.split("/").slice(0, 2).join("/") : null;
   const safeStatusUrl = isSafeUrl(status_url)
     ? status_url
-    : (endpoint ? `https://queue.fal.run/${endpoint}/requests/${request_id}/status` : null);
+    : (falApp ? `https://queue.fal.run/${falApp}/requests/${request_id}/status` : null);
   const safeResultUrl = isSafeUrl(response_url)
     ? response_url
-    : (endpoint ? `https://queue.fal.run/${endpoint}/requests/${request_id}/response` : null);
+    : (falApp ? `https://queue.fal.run/${falApp}/requests/${request_id}` : null);
 
   if (!safeStatusUrl) return res.status(400).json({ error: "Invalid status URL" });
 
@@ -208,7 +224,7 @@ export default async function handler(req, res) {
         if (SERVICE_KEY) await refundCredits(userId, endpoint, request_id, SERVICE_KEY, typeof errMsg !== "undefined" ? errMsg : "");
         return res.status(200).json({ status: "FAILED", error: errMsg });
       }
-      return res.status(200).json({ status: "IN_PROGRESS" });
+      return pendingReply("IN_PROGRESS");
     }
 
     const statusData = await statusRes.json();
@@ -228,7 +244,7 @@ export default async function handler(req, res) {
           if (SERVICE_KEY) await refundCredits(userId, endpoint, request_id, SERVICE_KEY, typeof errMsg !== "undefined" ? errMsg : "");
           return res.status(200).json({ status: "FAILED", error: errMsg });
         }
-        return res.status(200).json({ status: "COMPLETED", error: "Could not fetch result" });
+        return pendingReply("IN_PROGRESS"); // result not readable yet → retry, never a silent dead end
       }
 
       const result = await resultRes.json();
@@ -289,10 +305,10 @@ export default async function handler(req, res) {
       return res.status(200).json({ status: "FAILED", error: errMsg });
     }
 
-    return res.status(200).json({ status: statusData.status || "IN_PROGRESS", position: statusData.queue_position });
+    return pendingReply(statusData.status || "IN_PROGRESS", { position: statusData.queue_position });
 
   } catch (err) {
     console.error("Status error:", err.message);
-    return res.status(200).json({ status: "IN_PROGRESS" });
+    return pendingReply("IN_PROGRESS");
   }
 }

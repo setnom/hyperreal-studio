@@ -1,4 +1,4 @@
-import { deductCredits, addCredits, insufficientMsg } from "./_credits.js";
+import { deductCredits, addCredits, insufficientMsg, logTx } from "./_credits.js";
 import { buildIdSheetPrompt } from "./_idsheet.js";
 import { VIDEO_MODELS, IMAGE_MODELS, findImageModel, videoCredits, imageCredits, clampDuration, pickRes, pickMode, draftCompleteCredits } from "./_models.js";
 import { probeVideoSeconds } from "./_media.js";
@@ -587,23 +587,8 @@ export default async function handler(req, res) {
         if (!ins.ok) await insertGen(genRow);
       } catch {}
 
-      // Log usage transaction
-      try {
-        await fetch(`${SB_URL}/rest/v1/credit_transactions`, {
-          method: "POST",
-          headers: { ...sbServiceHeaders(true) },
-          body: JSON.stringify({
-            user_id: userId,
-            type: "generation",
-            description: `${isVid ? "Video" : "Imagen"} · ${isVid ? vModel.name : iModel.name}`,
-            images_delta: 0,
-            videos_delta: 0,
-            credits_delta: -creditCost,
-            credits_after: creditsAfter,
-            meta: { endpoint, style: safeStyleId, model: isVid ? vModel.id : iModel.id },
-          }),
-        });
-      } catch {}
+      // Label the ledger row (the DB trigger already recorded the deduction)
+      await logTx(userId, { type: "generation", description: `${isVid ? "Video" : "Imagen"} · ${isVid ? vModel.name : iModel.name}`, credits_delta: -creditCost, credits_after: creditsAfter, meta: { endpoint, style: safeStyleId, model: isVid ? vModel.id : iModel.id } }, SERVICE_KEY);
       return res.status(200).json({
         success: true, request_id: data.request_id, endpoint, type,
         status_url: data.status_url, response_url: data.response_url,
